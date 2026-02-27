@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>ペナルティつき 的当てゲーム</title>
+  <style>
+    body {
+      text-align: center; /* テキストを中央揃え */
+      font-family: sans-serif; /* 文字を見やすくする */
+    }
+    canvas {
+      border: 2px solid black; /* ブラックの枠線 */
+      display: block; /* ディスプレイをブロック表示 */
+      margin: 0 auto; /* 中央に位置 */
+      /* 変更箇所①：imagesフォルダの中のhand.pngを指定 */
+      cursor: url("./images/hand.png") 24 24, auto;
+    }
+    button {
+      font-size: 20px; /* ボタンの文字大きさ */
+      padding: 10px 20px; /* 内側の余白 */
+      margin: 10px; /* 外側の余白 */
+    }
+  </style>
+</head>
+<body>
+  <h1>スコア：<span id="score">0</span></h1> <h2>残り時間：<span id="time">?</span>秒</h2> <canvas id="gameCanvas" width="800" height="400"></canvas> <button id="startBtn">スタート</button>
+  <button id="restartBtn" style="display: none;">もう一回！</button>
+
+  <audio id="clickSound" src="./audio/click.mp3" preload="auto"></audio> <audio id="penaltySound" src="./audio/hazure_voice.mp3" preload="auto"></audio> <script>
+    // 各種要素を取得
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const scoreDisplay = document.getElementById("score");
+    const timeDisplay = document.getElementById("time");
+    const clickSound = document.getElementById("clickSound");
+    const penaltySound = document.getElementById("penaltySound");
+
+    // 画像の読み込み
+    const targetImg = new Image();
+    // 変更箇所④：imagesフォルダの中の的画像を指定
+    targetImg.src = "./images/target.png"; 
+
+    const penaltyImg = new Image();
+    // 変更箇所⑤：imagesフォルダの中のペナルティ画像を指定
+    penaltyImg.src = "./images/penalty.png"; 
+
+    const targetSize = 140; //ターゲットの大きさ
+    const penaltySize = 100;//ペナルティの大きさ
+
+    let score = 0;
+    let time = 50;
+    let timer;
+    let gameRunning = false;
+    let lastSpeedupScore = 0;
+
+    // 的の情報 (2個まで)
+    const targets = [
+      { x: 100, y: 100, dx: 2, dy: 1.5, active: true },
+      { x: 300, y: 200, dx: -2, dy: 1.2, active: false }
+    ];
+
+    // ペナルティの情報
+    const penalty = {
+      x: 250, y: 150,
+      dx: 2, dy: -1.5,
+      active: false
+    };
+
+    // ゲーム初期化
+    function initGame() {
+      score = 0;
+      time = 30;  //時間の設定
+      lastSpeedupScore = 0;
+      gameRunning = true;
+      penalty.active = false;
+
+      // 的の位置初期化
+      targets[0].x = Math.random() * (canvas.width - targetSize);
+      targets[0].y = Math.random() * (canvas.height - targetSize);
+      targets[1].x = Math.random() * (canvas.width - targetSize);
+      targets[1].y = Math.random() * (canvas.height - targetSize);
+      targets[1].active = false;
+
+      // ペナルティ位置
+      penalty.x = Math.random() * (canvas.width - penaltySize);
+      penalty.y = Math.random() * (canvas.height - penaltySize);
+
+      // 表示の更新
+      scoreDisplay.textContent = score;
+      timeDisplay.textContent = time;
+    }
+
+    // ゲーム開始
+    function startGame() {
+     initGame();
+     startBtn.style.display = "none";
+     restartBtn.style.display = "none";
+
+    // 両方の画像がロードされたらスタート
+    let loadedCount = 0;
+    function tryStart() {
+        loadedCount++;
+     if (loadedCount === 2) {
+      requestAnimationFrame(update);
+    }
+  }
+
+  if (targetImg.complete) {
+    tryStart();
+  } else {
+    targetImg.onload = tryStart;
+  }
+
+  if (penaltyImg.complete) {
+    tryStart();
+  } else {
+    penaltyImg.onload = tryStart;
+  }
+
+      // タイマー開始
+      timer = setInterval(() => {
+        if (!gameRunning) return;
+        time--;
+        timeDisplay.textContent = time;
+
+        // 残り15秒でペナルティ出現
+        if (time <= 15) penalty.active = true;
+
+        if (time <= 0) endGame();
+      }, 1000);
+    }
+
+    // ゲーム終了
+    function endGame() {
+      clearInterval(timer);
+      gameRunning = false;
+      alert("時間切れ！スコア：" + score);
+      restartBtn.style.display = "inline-block";
+    }
+
+    // 物体を動かす
+    function update() {
+      if (!gameRunning) return;
+
+      // 的の移動
+      for (let t of targets) {
+        if (!t.active) continue;
+        t.x += t.dx;
+        t.y += t.dy;
+        if (t.x < 0 || t.x > canvas.width - targetSize) t.dx *= -1;
+        if (t.y < 0 || t.y > canvas.height - targetSize) t.dy *= -1;
+      }
+
+      // ペナルティの移動
+      if (penalty.active) {
+        penalty.x += penalty.dx;
+        penalty.y += penalty.dy;
+        if (penalty.x < 0 || penalty.x > canvas.width - penaltySize) penalty.dx *= -1;
+        if (penalty.y < 0 || penalty.y > canvas.height - penaltySize) penalty.dy *= -1;
+      }
+
+      draw();
+      requestAnimationFrame(update);
+    }
+
+    // 描画
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let t of targets) {
+        if (t.active) {
+          ctx.drawImage(targetImg, t.x, t.y, targetSize, targetSize);
+        }
+      }
+      if (penalty.active) {
+        ctx.drawImage(penaltyImg, penalty.x, penalty.y, penaltySize, penaltySize);
+      }
+    }
+
+    // スコアが5個ずつ増えたら速さを上げる
+    function increaseSpeedIfNeeded() {
+      if (score >= lastSpeedupScore + 5) {
+        for (let t of targets) {
+          t.dx *= 1.4;
+          t.dy *= 1.4;
+        }
+        lastSpeedupScore = score;
+      }
+    }
+
+    // クリックされた場所を判定
+    function checkClick(mouseX, mouseY) {
+      // ペナルティの判定
+      if (
+        mouseX >= penalty.x && mouseX <= penalty.x + penaltySize &&
+        mouseY >= penalty.y && mouseY <= penalty.y + penaltySize
+) {
+        score--;
+        scoreDisplay.textContent = score;
+        penaltySound.currentTime = 0;  // ← ペナルティ音を再生
+        penaltySound.play();
+        penalty.x = Math.random() * (canvas.width - penaltySize);
+        penalty.y = Math.random() * (canvas.height - penaltySize);
+        return;
+}
+      
+      // 的の判定
+      for (let t of targets) {
+        if (!t.active) continue;
+        if (
+          mouseX >= t.x && mouseX <= t.x + targetSize &&
+          mouseY >= t.y && mouseY <= t.y + targetSize
+        ) 
+        {
+          score++;
+          scoreDisplay.textContent = score;
+          clickSound.currentTime = 0;
+          clickSound.play();
+          t.x = Math.random() * (canvas.width - targetSize);
+          t.y = Math.random() * (canvas.height - targetSize);
+
+          if (score >= 10) targets[1].active = true;
+
+          increaseSpeedIfNeeded();
+          break;
+        }
+      }
+    }
+
+    // キャンバスをクリックしたとき
+    canvas.addEventListener("click", (e) => {
+      if (!gameRunning) return;
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+      checkClick(mouseX, mouseY);
+    }
+    );
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+  </script>
+</body>
+</html>
